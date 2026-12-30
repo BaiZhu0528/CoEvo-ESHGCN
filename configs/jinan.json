@@ -1,0 +1,51 @@
+{
+  "dataset": "JiNan_City",
+  "road_nodes": 561,
+  "region_nodes": 20,
+  "training": {
+    "batch_size": 32,
+    "epochs": 100,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0002,
+    "dropout": 0.3,
+    "nhid": 64,
+    "seq_length": 12,
+    "in_dim": 1,
+    "in_dim_cluster": 2,
+    "adjtype": "doubletransition",
+    "scheduler": "plateau",
+    "lr_patience": 3,
+    "lr_factor": 0.5,
+    "min_lr": 1e-06,
+    "min_delta": 0.0001,
+    "patience": 12,
+    "seed": 1,
+    "beta": 10,
+    "pruning_percent_wei": 0.4,
+    "student_ratio": 0.5,
+    "horizon_lambda": 1,
+    "total_epoch": 5,
+    "fix_mask_epochs": 5,
+    "lr_a": 0.0001,
+    "T": 2,
+    "K": 1,
+    "num_sample": 20,
+    "rate": 0.1,
+    "decay": 0.9
+  },
+  "paper": {
+    "student_weight": 0.3,
+    "teacher_weight": 0.7,
+    "hgcn_best_epoch": 47,
+    "joint_best_epoch": 79,
+    "sample_seeds": [
+      42,
+      43,
+      44
+    ],
+    "finetune_steps": 50,
+    "finetune_lr": 1e-05,
+    "validation_windows": 10457,
+    "test_windows": 10457
+  }
+}

@@ -1,0 +1,5 @@
+# Core imports. Install the appropriate PyTorch CPU/CUDA wheel first (see README).
+torch==2.5.1
+numpy>=1.24,<3
+scipy>=1.10,<2
+matplotlib>=3.7,<4

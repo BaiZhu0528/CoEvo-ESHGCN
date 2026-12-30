@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this research code, please cite the CoEvo-MCGCN manuscript when available and the original HGCN work."
+title: "Co-Evolutionary Multi-Channel Graph Convolutional Network for Traffic Forecasting"
+type: software
+authors:
+  - family-names: Chen
+    given-names: Fangshu
+  - family-names: Pan
+    given-names: Junqi
+  - family-names: Gao
+    given-names: Mengqi
+  - family-names: Wang
+    given-names: Jiahui
+  - family-names: Meng
+    given-names: Xiankai
+version: "1.0.0"
+repository-code: "https://github.com/BaiZhu0528/CoEvo-ESHGCN"

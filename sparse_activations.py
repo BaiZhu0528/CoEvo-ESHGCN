@@ -32,20 +32,21 @@ def _threshold_and_support(input, dim=0):
     """
 
     input_srt, _ = torch.sort(input, descending=True, dim=dim)
-    # 对输入的相似度进行降序排序，在dim的维度上,返回值；
+    #对输入的相似度进行降序排序，在dim的维度上,返回值；
     input_cumsum = input_srt.cumsum(dim) - 1
-    # 返回输入沿指定维度的累积和
+    #返回输入沿指定维度的累积和
     rhos = _make_ix_like(input, dim)
-    # 返回一个【1,1,1，dim】的序列tensor:1,2,3,...,input.size(dim),也就是公式中的K
-    support = rhos * input_srt > input_cumsum  # 生成满足下式的mask
-    # j*u_i-sum(u_i)>0,i=1...j
+    #返回一个【1,1,1，dim】的序列tensor:1,2,3,...,input.size(dim),也就是公式中的K
+    support = rhos * input_srt > input_cumsum#生成满足下式的mask
+    #j*u_i-sum(u_i)>0,i=1...j
     support_size = support.sum(dim=dim).unsqueeze(dim)
-    # j*u_i, j<k,求和
-
-    # 对j<k（按照mask）求和对参照论文中的算法
+    #j*u_i, j<k,求和
+    
+    #对j<k（按照mask）求和对参照论文中的算法
     tau = input_cumsum.gather(dim, support_size - 1)
     tau /= support_size.to(input.dtype)
-
+    
+    
     return tau, support_size
 
 

@@ -1,0 +1,2 @@
+# Optional MACs profiling; not required for the training/evaluation workflow.
+thop

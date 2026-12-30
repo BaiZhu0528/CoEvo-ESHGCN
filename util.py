@@ -46,10 +46,10 @@ class DataLoader(object):
                 self.current_ind += 1
 
         return _wrapper()
-
-
+    
+    
 class DataLoader_cluster(object):
-    def __init__(self, xs, ys, xc, yc, batch_size, pad_with_last_sample=True):
+    def __init__(self, xs, ys,xc,yc, batch_size, pad_with_last_sample=True):
         """
         :param xs:
         :param ys:
@@ -100,7 +100,6 @@ class DataLoader_cluster(object):
 
         return _wrapper()
 
-
 class StandardScaler():
     """
     Standard the input
@@ -117,6 +116,7 @@ class StandardScaler():
         return (data * self.std) + self.mean
 
 
+
 def sym_adj(adj):
     """Symmetrically normalize adjacency matrix."""
     adj = sp.coo_matrix(adj)
@@ -126,15 +126,13 @@ def sym_adj(adj):
     d_mat_inv_sqrt = sp.diags(d_inv_sqrt)
     return adj.dot(d_mat_inv_sqrt).transpose().dot(d_mat_inv_sqrt).astype(np.float32).todense()
 
-
 def asym_adj(adj):
     adj = sp.coo_matrix(adj)
     rowsum = np.array(adj.sum(1)).flatten()
     d_inv = np.power(rowsum, -1).flatten()
     d_inv[np.isinf(d_inv)] = 0.
-    d_mat = sp.diags(d_inv)
+    d_mat= sp.diags(d_inv)
     return d_mat.dot(adj).astype(np.float32).todense()
-
 
 def calculate_normalized_laplacian(adj):
     """
@@ -151,7 +149,6 @@ def calculate_normalized_laplacian(adj):
     normalized_laplacian = sp.eye(adj.shape[0]) - adj.dot(d_mat_inv_sqrt).transpose().dot(d_mat_inv_sqrt).tocoo()
     return normalized_laplacian
 
-
 def calculate_scaled_laplacian(adj_mx, lambda_max=2, undirected=True):
     if undirected:
         adj_mx = np.maximum.reduce([adj_mx, adj_mx.T])
@@ -165,7 +162,6 @@ def calculate_scaled_laplacian(adj_mx, lambda_max=2, undirected=True):
     L = (2 / lambda_max * L) - I
     return L.astype(np.float32).todense()
 
-
 def load_pickle(pickle_file):
     try:
         with open(pickle_file, 'rb') as f:
@@ -177,7 +173,6 @@ def load_pickle(pickle_file):
         print('Unable to load data ', pickle_file, ':', e)
         raise
     return pickle_data
-
 
 def load_adj(pkl_filename, adjtype):
     sensor_ids, sensor_id_to_ind, adj_mx = load_pickle(pkl_filename)
@@ -199,24 +194,23 @@ def load_adj(pkl_filename, adjtype):
     return sensor_ids, sensor_id_to_ind, adj
 
 
-def load_dataset(dataset_dir, batch_size, valid_batch_size=None, test_batch_size=None):
+def load_dataset(dataset_dir, batch_size, valid_batch_size= None, test_batch_size=None):
     data = {}
     for category in ['train', 'val', 'test']:
         cat_data = np.load(os.path.join(dataset_dir, category + '.npz'))
         data['x_' + category] = cat_data['x']
         data['y_' + category] = cat_data['y']
-    # scaler = StandardScaler(mean=data['x_train'][..., 0].mean(), std=data['x_train'][..., 0].std())
+    #scaler = StandardScaler(mean=data['x_train'][..., 0].mean(), std=data['x_train'][..., 0].std())
     # Data format
-    # for category in ['train', 'val', 'test']:
-    # data['x_' + category][..., 0] = scaler.transform(data['x_' + category][..., 0])
+    #for category in ['train', 'val', 'test']:
+        #data['x_' + category][..., 0] = scaler.transform(data['x_' + category][..., 0])
     data['train_loader'] = DataLoader(data['x_train'], data['y_train'], batch_size)
     data['val_loader'] = DataLoader(data['x_val'], data['y_val'], valid_batch_size)
     data['test_loader'] = DataLoader(data['x_test'], data['y_test'], test_batch_size)
-    # data['scaler'] = scaler
+    #data['scaler'] = scaler
     return data
 
-
-def load_dataset_cluster(dataset_dir, batch_size, valid_batch_size=None, test_batch_size=None):
+def load_dataset_cluster(dataset_dir, batch_size, valid_batch_size= None, test_batch_size=None):
     data = {}
     for category in ['train', 'val', 'test']:
         cat_data = np.load(os.path.join(dataset_dir, category + '.npz'))
@@ -226,17 +220,14 @@ def load_dataset_cluster(dataset_dir, batch_size, valid_batch_size=None, test_ba
         cat_data = np.load(os.path.join(dataset_dir, category + '.npz'))
         data['x_' + category] = cat_data['x']
         data['y_' + category] = cat_data['y']
-
+    
     data['train_loader'] = DataLoader(data['x_train'], data['y_train'], batch_size)
     data['val_loader'] = DataLoader(data['x_val'], data['y_val'], valid_batch_size)
     data['test_loader'] = DataLoader(data['x_test'], data['y_test'], test_batch_size)
-    data['train_loader_cluster'] = DataLoader_cluster(data['x_train'], data['y_train'], data['x_train_cluster'],
-                                                      data['y_train_cluster'], batch_size)
-    data['val_loader_cluster'] = DataLoader_cluster(data['x_val'], data['y_val'], data['x_val_cluster'],
-                                                    data['y_val_cluster'], valid_batch_size)
-    data['test_loader_cluster'] = DataLoader_cluster(data['x_test'], data['y_test'], data['x_test_cluster'],
-                                                     data['y_test_cluster'], test_batch_size)
-
+    data['train_loader_cluster'] = DataLoader_cluster(data['x_train'], data['y_train'],data['x_train_cluster'], data['y_train_cluster'], batch_size)
+    data['val_loader_cluster'] = DataLoader_cluster(data['x_val'], data['y_val'],data['x_val_cluster'], data['y_val_cluster'], valid_batch_size)
+    data['test_loader_cluster'] = DataLoader_cluster(data['x_test'], data['y_test'],data['x_test_cluster'], data['y_test_cluster'], test_batch_size)
+    
     return data
 
 

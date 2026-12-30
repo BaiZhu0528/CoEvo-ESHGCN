@@ -1,0 +1,35 @@
+# Python / environment
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+.ipynb_checkpoints/
+references/
+results/
+*.rar
+.pytest_cache/
+# Licensed data and generated artifacts
+data/
+garage/
+runs/
+outputs/
+checkpoints/
+references/
+results/
+*.rar
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.pkl
+*.log
+*.tar.gz
+*.zip
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

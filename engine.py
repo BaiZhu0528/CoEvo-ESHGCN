@@ -1,3 +1,5 @@
+import torch
+import torch.nn as nn
 import torch.optim as optim
 from model import *
 import util
@@ -5,41 +7,85 @@ import util
 
 # 将此代码添加到 engine.py 末尾
 
-class trainer_Hybrid_Distill():
-    def __init__(self, in_dim, in_dim_cluster, seq_length, num_nodes, cluster_nodes, nhid, dropout, lrate, wdecay,
-                 device, supports, supports_cluster, transmit, decay):
-        # --- Model A: 将被剪枝的“稀疏学生” ---
-        self.model_a = ESHGCN(device, num_nodes, cluster_nodes, dropout, supports, supports_cluster, transmit,
-                              seq_length, in_dim, in_dim_cluster, seq_length, nhid, dilation_channels=nhid,
-                              skip_channels=nhid * 8, end_channels=nhid * 16)
+class trainer_Hybrid_Distill:
+    """Jointly train a pruned Student and a dense Teacher."""
 
-        # --- Model B: 保持完整的“密集教师” ---
-        self.model_b = ESHGCN(device, num_nodes, cluster_nodes, dropout, supports, supports_cluster, transmit,
-                              seq_length, in_dim, in_dim_cluster, seq_length, nhid, dilation_channels=nhid,
-                              skip_channels=nhid * 8, end_channels=nhid * 16)
+    def __init__(
+        self,
+        in_dim,
+        in_dim_cluster,
+        seq_length,
+        num_nodes,
+        cluster_nodes,
+        nhid,
+        dropout,
+        lrate,
+        wdecay,
+        device,
+        supports,
+        supports_cluster,
+        transmit,
+        decay,
+        beta=10.0,
+        student_ratio=0.5,
+        ab_no_ortho=False,
+        ab_no_perturb=False,
+        ab_no_kd=False,
+        ab_no_macromicro=False,
+    ):
+        self.device = device
+        self.student_ratio = float(student_ratio)
+        self.beta = 0.0 if ab_no_kd else float(beta)
 
-        self.model_a.to(device)
-        self.model_b.to(device)
+        common_model_args = dict(
+            device=device,
+            num_nodes=num_nodes,
+            cluster_nodes=cluster_nodes,
+            dropout=dropout,
+            supports=supports,
+            supports_cluster=supports_cluster,
+            transmit=transmit,
+            length=seq_length,
+            in_dim=in_dim,
+            in_dim_cluster=in_dim_cluster,
+            out_dim=seq_length,
+            residual_channels=nhid,
+            dilation_channels=nhid,
+            skip_channels=nhid * 8,
+            end_channels=nhid * 16,
+            ab_no_ortho=ab_no_ortho,
+            ab_no_perturb=ab_no_perturb,
+            ab_no_macromicro=ab_no_macromicro,
+        )
 
-        # 优化器
-        self.optimizer_a = optim.Adam(self.model_a.parameters(), lr=lrate, weight_decay=wdecay)
-        self.optimizer_b = optim.Adam(self.model_b.parameters(), lr=lrate, weight_decay=wdecay)
+        # Model A: sparse Student. The actual mask is attached during pruning.
+        self.model_a = ESHGCN(**common_model_args).to(device)
+        # Model B: dense Teacher.
+        self.model_b = ESHGCN(**common_model_args).to(device)
 
-        self.scheduler_a = optim.lr_scheduler.ExponentialLR(self.optimizer_a, decay)
-        self.scheduler_b = optim.lr_scheduler.ExponentialLR(self.optimizer_b, decay)
+        self.optimizer_a = optim.Adam(
+            self.model_a.parameters(), lr=lrate, weight_decay=wdecay
+        )
+        self.optimizer_b = optim.Adam(
+            self.model_b.parameters(), lr=lrate, weight_decay=wdecay
+        )
+        self.scheduler_a = optim.lr_scheduler.ExponentialLR(
+            self.optimizer_a, gamma=decay
+        )
+        self.scheduler_b = optim.lr_scheduler.ExponentialLR(
+            self.optimizer_b, gamma=decay
+        )
 
         self.loss = util.masked_mae
         self.distill_loss = nn.MSELoss()
-        self.clip = 5
-        self.beta = 10.0  # 蒸馏权重
+        self.clip = 5.0
 
     def train(self, input, input_cluster, real_val, real_val_cluster):
         self.model_a.train()
         self.model_b.train()
-        self.optimizer_a.zero_grad()
-        self.optimizer_b.zero_grad()
+        self.optimizer_a.zero_grad(set_to_none=True)
+        self.optimizer_b.zero_grad(set_to_none=True)
 
-        # 前向传播
         out_a, _, _ = self.model_a(input, input_cluster)
         out_b, _, _ = self.model_b(input, input_cluster)
 
@@ -47,34 +93,36 @@ class trainer_Hybrid_Distill():
         out_b = out_b.transpose(1, 3)
         real = torch.unsqueeze(real_val, dim=1)
 
-        # 损失计算
-        # 1. 基础任务损失 (MAE)
         loss_task_a = self.loss(out_a, real, 0.0)
         loss_task_b = self.loss(out_b, real, 0.0)
-
-        # 2. 蒸馏损失 (让 A 和 B 互相接近)
         loss_consist = self.distill_loss(out_a, out_b.detach())
 
-        # 3. 总损失
-        # Model A (稀疏) 既要预测准，又要向 Model B (密集) 学习
+        # Teacher is supervised by ground truth; only Student receives KD.
         total_loss_a = loss_task_a + self.beta * loss_consist
+        total_loss_b = loss_task_b
 
-        # Model B (密集) 主要负责预测准，但也稍微参考 A (可选，也可以不加 loss_consist)
-        total_loss_b = loss_task_b + self.beta * loss_consist
-
-        total_loss_a.backward(retain_graph=True)
+        total_loss_a.backward()
         total_loss_b.backward()
 
         if self.clip is not None:
-            torch.nn.utils.clip_grad_norm_(self.model_a.parameters(), self.clip)
-            torch.nn.utils.clip_grad_norm_(self.model_b.parameters(), self.clip)
+            torch.nn.utils.clip_grad_norm_(
+                self.model_a.parameters(), self.clip
+            )
+            torch.nn.utils.clip_grad_norm_(
+                self.model_b.parameters(), self.clip
+            )
 
         self.optimizer_a.step()
         self.optimizer_b.step()
 
-        # 返回集成后的误差
+        # Keep pruned entries exactly zero after every optimizer update.
+        self.model_a.apply_masks()
+
         with torch.no_grad():
-            avg_pred = (out_a + out_b) / 2
+            avg_pred = (
+                self.student_ratio * out_a
+                + (1.0 - self.student_ratio) * out_b
+            )
             mae = util.masked_mae(avg_pred, real, 0.0).item()
             mape = util.masked_mape(avg_pred, real, 0.0).item()
             rmse = util.masked_rmse(avg_pred, real, 0.0).item()
@@ -85,20 +133,24 @@ class trainer_Hybrid_Distill():
         self.model_a.eval()
         self.model_b.eval()
 
-        out_a, _, _ = self.model_a(input, input_cluster)
-        out_b, _, _ = self.model_b(input, input_cluster)
+        with torch.no_grad():
+            out_a, _, _ = self.model_a(input, input_cluster)
+            out_b, _, _ = self.model_b(input, input_cluster)
 
-        out_a = out_a.transpose(1, 3)
-        out_b = out_b.transpose(1, 3)
-        real = torch.unsqueeze(real_val, dim=1)
+            out_a = out_a.transpose(1, 3)
+            out_b = out_b.transpose(1, 3)
+            real = torch.unsqueeze(real_val, dim=1)
 
-        # --- 核心：合起来预测 ---
-        predict = (out_a + out_b) / 2
+            predict = (
+                self.student_ratio * out_a
+                + (1.0 - self.student_ratio) * out_b
+            )
 
-        loss = self.loss(predict, real, 0.0)
-        mae = util.masked_mae(predict, real, 0.0).item()
-        mape = util.masked_mape(predict, real, 0.0).item()
-        rmse = util.masked_rmse(predict, real, 0.0).item()
+            loss = self.loss(predict, real, 0.0)
+            mae = util.masked_mae(predict, real, 0.0).item()
+            mape = util.masked_mape(predict, real, 0.0).item()
+            rmse = util.masked_rmse(predict, real, 0.0).item()
+
         return loss.item(), mae, mape, rmse
 
 class trainer1():
@@ -672,7 +724,8 @@ class trainer11():
 
 class trainer12():
     def __init__(self, in_dim, in_dim_cluster, seq_length, num_nodes, cluster_nodes, nhid, dropout, lrate, wdecay,
-                 device, supports, supports_cluster, transmit, decay):
+                 device, supports, supports_cluster, transmit, decay,
+                 ab_no_ortho=False, ab_no_perturb=False, ab_no_macromicro=False):
 
         print(f"✅ ENGINE DEBUG: in_dim_cluster received: {in_dim_cluster}")  # 再次确认
 
@@ -692,7 +745,10 @@ class trainer12():
             residual_channels=nhid,
             dilation_channels=nhid,
             skip_channels=nhid * 8,
-            end_channels=nhid * 16
+            end_channels=nhid * 16,
+            ab_no_ortho=ab_no_ortho,
+            ab_no_perturb=ab_no_perturb,
+            ab_no_macromicro=ab_no_macromicro,
         )
 
         self.model.to(device)
@@ -713,6 +769,8 @@ class trainer12():
         if self.clip is not None:
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.clip)
         self.optimizer.step()
+        if hasattr(self.model, "apply_masks"):
+            self.model.apply_masks()
         mae = util.masked_mae(predict, real, 0.0).item()
         mape = util.masked_mape(predict, real, 0.0).item()
         rmse = util.masked_rmse(predict, real, 0.0).item()
@@ -766,14 +824,15 @@ class trainer12():
 
     def eval(self, input, input_cluster, real_val, real_val_cluster):
         self.model.eval()
-        output, _, _ = self.model(input, input_cluster)
-        output = output.transpose(1, 3)
-        real = torch.unsqueeze(real_val, dim=1)
-        predict = output
-        loss = self.loss(predict, real, 0.0)
-        mae = util.masked_mae(predict, real, 0.0).item()
-        mape = util.masked_mape(predict, real, 0.0).item()
-        rmse = util.masked_rmse(predict, real, 0.0).item()
+        with torch.no_grad():
+            output, _, _ = self.model(input, input_cluster)
+            output = output.transpose(1, 3)
+            real = torch.unsqueeze(real_val, dim=1)
+            predict = output
+            loss = self.loss(predict, real, 0.0)
+            mae = util.masked_mae(predict, real, 0.0).item()
+            mape = util.masked_mape(predict, real, 0.0).item()
+            rmse = util.masked_rmse(predict, real, 0.0).item()
         return loss.item(), mae, mape, rmse
 
 
