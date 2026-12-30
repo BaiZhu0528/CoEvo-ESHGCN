@@ -125,7 +125,4 @@ CoEvo-MCGCN/
 
 若使用本仓库，请引用 CoEvo-MCGCN 论文（正式发表信息以最终版本为准）。本方法的基础分层图卷积实现来自：
 
-Guo, K., Hu, Y., Sun, Y., Qian, S., Gao, J., & Yin, B. (2021). *Hierarchical Graph Convolution Network for Traffic Forecasting*. AAAI 2021.
-[原始 HGCN 实现](https://github.com/guokan987/HGCN) · [论文 DOI](https://doi.org/10.1609/aaai.v35i1.16088)。
-
 本仓库不对第三方代码另行授予许可证，使用时须遵守适用的原始授权及数据使用条件。复现详情见 [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md)。
